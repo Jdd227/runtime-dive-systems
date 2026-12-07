@@ -402,6 +402,23 @@ init();
     document.querySelector("main").prepend(panel);
 })();
 </script>
+<script>
+(function(){
+const base='https://joshuas-macbook-pro.tail4c3dfc.ts.net';
+for(const a of document.querySelectorAll('a[href*="/community/owner"]'))a.remove();
+const player=document.getElementById('player'),video=document.getElementById('video');
+if(!player||!video)return;
+const section=document.createElement('section');section.style.cssText='padding:16px;border-top:1px solid #363b42;';
+section.innerHTML='<h3 style="margin:0 0 8px">Help identify marine life</h3><p id="fw9Votes" style="color:#a0a8ad;font-size:13px" aria-live="polite"></p><form id="fw9Form" style="display:flex;gap:8px;flex-wrap:wrap"><select id="fw9Label" class="input" required aria-label="Marine life identification"><option value="">Choose identification</option></select><button class="refresh" type="submit">Submit identification</button></form><p id="fw9Status" aria-live="polite" style="font-size:13px"></p><a href="'+base+'/community/guide" target="_blank" rel="noopener">Species dictionary / reference photos</a><p style="color:#a0a8ad;font-size:12px">Community votes and experimental AI suggestions are not verified sightings.</p>';
+player.append(section);
+const form=section.querySelector('form'),select=section.querySelector('select'),votes=section.querySelector('#fw9Votes'),status=section.querySelector('#fw9Status'),submit=form.querySelector('button');let current='',generation=0;
+function voter(){let v=localStorage.getItem('fw9Voter');if(!/^[a-f0-9]{48}$/.test(v||'')){v=Array.from(crypto.getRandomValues(new Uint8Array(24)),x=>x.toString(16).padStart(2,'0')).join('');localStorage.setItem('fw9Voter',v)}return v;}
+function show(data){votes.textContent='Community votes: '+(Object.entries(data.votes||{}).map(([n,c])=>n+' '+c).join(' · ')||'None yet');}
+async function load(){const id=++generation;current='';submit.disabled=true;status.textContent='';votes.textContent='Loading community identifications…';select.replaceChildren(new Option('Choose identification',''));try{const n=decodeURIComponent(new URL(video.src).pathname.split('/').pop());const r=await fetch(base+'/community/api?clip='+encodeURIComponent(n),{cache:'no-store'});const data=await r.json();if(id!==generation)return;if(!r.ok)throw Error(data.error||'Unavailable');for(const name of data.categories)select.add(new Option(name,name));current=n;show(data);submit.disabled=false;}catch(e){if(id===generation)votes.textContent='Community service unavailable.';}}
+new MutationObserver(()=>{if(video.getAttribute('src'))load();else{generation++;current='';submit.disabled=true;}}).observe(video,{attributes:true,attributeFilter:['src']});
+form.addEventListener('submit',async e=>{e.preventDefault();if(!current||!select.value)return;const id=generation;submit.disabled=true;try{const r=await fetch(base+'/community/api',{method:'POST',body:new URLSearchParams({clip:current,label:select.value,voter:voter()})});const d=await r.json();if(id!==generation)return;if(!r.ok)throw Error(d.error||'Submission unavailable');show(d);status.textContent='Identification submitted. Thank you.';}catch(e){if(id===generation)status.textContent=e.message;}finally{if(id===generation)submit.disabled=false;}});
+})();
+</script>
 
 </body>
 </html>
