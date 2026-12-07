@@ -21,7 +21,7 @@ dialog{width:min(940px,calc(100% - 24px));border:1px solid #565b61;border-radius
 </head>
 <body>
 <header><div class="wrap header"><a class="logo" href="/" aria-label="RunTime Dive Systems home"><img class="mark" src="/assets/runtime-monogram.png" alt=""><img class="wordmark" src="/assets/runtime-logo.png" alt="RunTime Dive Systems"></a><nav class="toplinks"><a href="/projects/">Projects</a><a href="https://www.youtube.com/live/6uSmHN47Qd0" target="_blank" rel="noopener noreferrer">Watch livestream</a></nav></div></header>
-<section class="hero"><div class="wrap"><div class="eyebrow">RUNTIME / MARINE OBSERVATIONS / v0.5</div><h1>FishWatch at Redondo</h1><p class="intro">An automated record of activity from an underwater livestream. View captured motion events, snapshots and clips as they appear.</p><div class="herofoot"><span class="status" id="connection" data-online="unknown">CONNECTING TO ARCHIVE</span><span id="updated" class="eyebrow">Waiting for feed status</span></div></div></section>
+<section class="hero"><div class="wrap"><div class="eyebrow">RUNTIME / MARINE OBSERVATIONS / v0.9</div><h1>FishWatch at Redondo</h1><p class="intro">An automated record of activity from an underwater livestream. View captured motion events, snapshots and clips as they appear.</p><div class="herofoot"><span class="status" id="connection" data-online="unknown">CONNECTING TO ARCHIVE</span><span id="updated" class="eyebrow">Waiting for feed status</span></div></div></section>
 <main class="wrap">
 <div class="stats"><div class="metric"><strong id="total">—</strong><span>Available clips</span></div><div class="metric"><strong id="unreviewed">—</strong><span>Unreviewed events</span></div><div class="metric"><strong id="identified">—</strong><span>Identified wildlife</span></div></div>
 <p class="info">Clips are recorded automatically by FishWatch and displayed here remotely. The current detector recognizes movement, not fish species. New recordings appear when saved and are checked every 60 seconds. If the recording server or public connection is offline, the archive will be unavailable.</p>
@@ -48,6 +48,7 @@ function render(){
  if(!selected.length){const empty=elt('div','empty','');empty.append(elt('strong','',events.length?'No matches':'No recordings yet'));empty.append(elt('span','',events.length?'Try another search.':'FishWatch is connected, but no clips are available in the archive.'));grid.append(empty);return;}
  for(const r of selected){
   const card=elt('article','card',''),pic=elt('div','image','No snapshot');
+  try{card.dataset.fwClip=decodeURIComponent(new URL(r.clip,base+'/').pathname.split('/').pop());}catch(e){}
   if(r.snapshot){const im=document.createElement('img');im.src=apiUrl(r.snapshot);im.loading='lazy';im.alt='Still frame from saved recording';im.onerror=()=>{pic.textContent='Snapshot unavailable';};pic.replaceChildren(im);}
   const bd=elt('div','cardbody','');bd.append(elt('span','tag',field(r,'category')||'unreviewed'));bd.append(elt('h3','',field(r,'common_name')||'Unreviewed movement'));
   const time=new Date(r.observed_at||'');bd.append(elt('div','time',isNaN(time.getTime())?field(r,'observed_at'):time.toLocaleString()));
@@ -86,7 +87,7 @@ async function init(){
   const d=elt('div','empty','');d.append(elt('strong','','FishWatch has not been connected'));d.append(elt('span','','Add the public HTTPS Funnel URL to software/fishwatch/config.json in GitHub.'));$('grid').replaceChildren(d);
  }
 }
-$('search').addEventListener('input',render);
+$('search').addEventListener('input',()=>render());
 $('refresh').addEventListener('click',refresh);
 $('close').addEventListener('click',()=>$('player').close());
 $('player').addEventListener('close',()=>{$('video').pause();$('video').removeAttribute('src');$('video').load();});
@@ -135,6 +136,14 @@ init();
 <script>
 (function () {
     const categories = [
+        "Schooling fish",
+        "Perch",
+        "Shiner perch",
+        "Pile perch",
+        "Striped seaperch",
+        "Kelp perch",
+        "Tubesnout",
+        "Pacific herring",
         "Bluntnose sixgill shark",
         "Pacific spiny dogfish",
         "Lingcod",
@@ -420,5 +429,46 @@ form.addEventListener('submit',async e=>{e.preventDefault();if(!current||!select
 })();
 </script>
 
+<style>
+#fwCommunitySummary{margin:24px 0;padding:20px;border:1px solid #363b42;border-radius:10px;background:#171a1e}
+#fwCommunitySummary h2{margin:0 0 6px;font-size:22px}#fwCommunitySummary p{margin:8px 0;color:#a0a8ad;font-size:13px}
+#fwCommunityFilters{display:flex;gap:8px;flex-wrap:wrap;margin:15px 0}#fwCommunityFilters button{padding:7px 12px;font-size:13px}#fwCommunityFilters button[aria-pressed=true]{border-color:#fff;background:#303339}
+#fwCommunityRows{display:grid;gap:6px}.fwCommunityRow{display:flex;gap:12px;align-items:center;justify-content:space-between;border-top:1px solid #363b42;padding:9px 0}.fwCommunityRow small{display:block;color:#a0a8ad;overflow-wrap:anywhere}.fwCommunityRow button{flex-shrink:0;padding:7px 10px;font-size:12px}.fwCommunityCard{font-size:12px;color:#b8d9c4;overflow-wrap:anywhere}
+</style>
+<script>
+/* FW09_COMMUNITY_SUMMARY */
+(function(){
+'use strict';
+const endpoint='https://joshuas-macbook-pro.tail4c3dfc.ts.net';
+const panel=document.createElement('section');panel.id='fwCommunitySummary';
+panel.innerHTML='<div class="eyebrow">RUNTIME / COMMUNITY OBSERVATIONS</div><h2>Community identifications</h2><p id="fwCommunityStatus" aria-live="polite">Loading community identifications…</p><div id="fwCommunityFilters"></div><div id="fwCommunityRows"></div><button id="fwCommunityMore" class="refresh" type="button" hidden>Show more</button><p>Community suggestions are not confirmed species observations. AI matches are counted separately.</p>';
+const anchor=document.querySelector('#fwSpeciesPanel')||document.querySelector('.toolbar');if(!anchor)return;anchor.before(panel);
+const status=panel.querySelector('#fwCommunityStatus'),filters=panel.querySelector('#fwCommunityFilters'),list=panel.querySelector('#fwCommunityRows'),more=panel.querySelector('#fwCommunityMore');
+let data={},selected='',limit=10,busy=false,hasData=false;
+const nameOf=v=>{try{return decodeURIComponent(new URL(v,endpoint+'/').pathname.split('/').pop())}catch(e){return ''}};
+const names=v=>Object.entries(v||{}).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
+const tally=v=>names(v).map(([label,count])=>label+' ('+count+(count===1?' vote)':' votes)')).join(' · ');
+function button(text,click){const b=document.createElement('button');b.type='button';b.className='refresh';b.textContent=text;b.addEventListener('click',click);return b;}
+function openClip(n,r){const p=document.getElementById('player'),v=document.getElementById('video');if(!p||!v)return;const url=endpoint+'/community/video/'+encodeURIComponent(n);document.getElementById('clip-title').textContent='Community: '+names(data[n]).map(x=>x[0]).join(' / ');const d=new Date(r?.observed_at||'');document.getElementById('clip-date').textContent=isNaN(d.getTime())?n:d.toLocaleString();v.src=url;document.getElementById('download').href=url;if(!p.open)p.showModal();}
+function annotate(){for(const card of document.querySelectorAll('#grid article[data-fw-clip]')){const n=card.dataset.fwClip,body=card.querySelector('.cardbody');if(!body)continue;let row=body.querySelector('.fwCommunityCard');if(!data[n]){if(row)row.remove();continue;}if(!row){row=document.createElement('p');row.className='fwCommunityCard';const play=body.querySelector('.play');if(play)play.before(row);else body.append(row);}const text='Community: '+tally(data[n]);if(row.textContent!==text)row.textContent=text;}}
+function renderSummary(){
+ const all=Object.entries(data).sort((a,b)=>b[0].localeCompare(a[0]));const byLabel=new Map();let votes=0;
+ for(const [,labels] of all){for(const [label,count] of Object.entries(labels)){byLabel.set(label,(byLabel.get(label)||0)+1);votes+=count;}}
+ status.textContent=votes.toLocaleString()+' community '+(votes===1?'submission':'submissions')+' · '+all.length.toLocaleString()+' clips with suggestions';
+ if(selected&&!byLabel.has(selected))selected='';filters.replaceChildren();
+ for(const [label,count] of [['',all.length],...Array.from(byLabel).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]))]){const b=button((label||'All community clips')+' ('+count+')',()=>{selected=label;limit=10;renderSummary()});b.setAttribute('aria-pressed',String(selected===label));filters.append(b);}
+ const filtered=all.filter(([,labels])=>!selected||Object.prototype.hasOwnProperty.call(labels,selected));list.replaceChildren();
+ if(!filtered.length){const p=document.createElement('p');p.textContent='No community suggestions yet.';list.append(p);}
+ const archive=new Map((typeof events!=='undefined'&&Array.isArray(events)?events:[]).map(r=>[nameOf(r.clip),r]));
+ for(const [n,labels] of filtered.slice(0,limit)){const r=archive.get(n),row=document.createElement('div'),description=document.createElement('div'),title=document.createElement('strong'),date=document.createElement('small');row.className='fwCommunityRow';title.textContent=tally(labels);const d=new Date(r?.observed_at||'');date.textContent=isNaN(d.getTime())?n:d.toLocaleString();description.append(title,date);row.append(description,button('Watch clip',()=>openClip(n,r)));list.append(row);}
+ more.hidden=filtered.length<=limit;annotate();
+}
+more.addEventListener('click',()=>{limit+=20;renderSummary()});
+async function refreshCommunity(){if(busy)return;busy=true;try{const r=await fetch(endpoint+'/community/summary',{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);const result=await r.json();if(!result.clips||typeof result.clips!=='object')throw Error('Invalid summary');data=result.clips;hasData=true;renderSummary();}catch(e){status.textContent=hasData?'Community feed offline; showing last saved view.':'Community feed unavailable ('+e.message+'). Check the Mac community summary service.';}finally{busy=false;}}
+const grid=document.getElementById('grid');if(grid)new MutationObserver(()=>annotate()).observe(grid,{childList:true});
+const voteStatus=document.getElementById('fw9Status');if(voteStatus)new MutationObserver(()=>{if(voteStatus.textContent.includes('Identification submitted'))refreshCommunity()}).observe(voteStatus,{childList:true,characterData:true,subtree:true});
+refreshCommunity();setInterval(refreshCommunity,30000);window.addEventListener('focus',refreshCommunity);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshCommunity()});
+})();
+</script>
 </body>
 </html>
