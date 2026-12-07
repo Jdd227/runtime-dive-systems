@@ -360,5 +360,48 @@ init();
     if (events.length) render();
 })();
 </script>
+ <script>
+(function () {
+    const panel = document.createElement("section");
+
+    panel.style.cssText =
+        "margin:24px 0;padding:24px;" +
+        "background:#171a1e;" +
+        "border:1px solid #363b42;" +
+        "border-radius:10px;";
+
+    panel.innerHTML = `
+        <div class="eyebrow">
+            RUNTIME / COMMUNITY SCIENCE
+        </div>
+
+        <h2>Help identify marine life</h2>
+
+        <p style="color:#a0a8ad">
+            Contribute to FishWatch by identifying
+            marine life captured at Redondo.
+            Your observations help improve our
+            local AI recognition system.
+        </p>
+
+        <div style="display:flex;gap:12px;flex-wrap:wrap">
+            <a class="refresh"
+               style="text-decoration:none"
+               href="https://joshuas-macbook-pro.tail4c3dfc.ts.net/community">
+                Identify recordings
+            </a>
+
+            <a class="refresh"
+               style="text-decoration:none"
+               href="https://joshuas-macbook-pro.tail4c3dfc.ts.net/community/guide">
+                Fish dictionary
+            </a>
+        </div>
+    `;
+
+    document.querySelector("main").prepend(panel);
+})();
+</script>
+
 </body>
 </html>
