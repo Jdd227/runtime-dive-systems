@@ -532,5 +532,99 @@ refreshCommunity();setInterval(refreshCommunity,30000);window.addEventListener('
     details.open = false;
 })();
 </script>
+ <script>
+(function () {
+    const panel = document.getElementById('fwSpeciesPanel');
+    const toolbar = document.querySelector('.toolbar');
+
+    if (!panel || !toolbar) return;
+
+    // Make species activity collapsible.
+    if (!panel.querySelector('details')) {
+        const details = document.createElement('details');
+        const summary = document.createElement('summary');
+        const heading = panel.querySelector('h2');
+
+        panel.style.cssText =
+            'margin:24px 0;padding:20px;' +
+            'border:1px solid #363b42;' +
+            'border-radius:10px;background:#171a1e;';
+
+        summary.style.cursor = 'pointer';
+
+        heading.style.display = 'inline';
+        heading.style.fontSize = '20px';
+
+        summary.append(heading);
+        details.append(summary);
+
+        while (panel.firstChild) {
+            details.append(panel.firstChild);
+        }
+
+        panel.append(details);
+        details.open = false;
+    }
+
+    // Use the existing species filter for all selections.
+    function selectSpecies(name, scroll) {
+        const buttons = document.querySelectorAll(
+            '#fwSpeciesCounters .fw-counter'
+        );
+
+        const target = Array.from(buttons).find(button =>
+            button.querySelector('span')?.textContent.trim() === name
+        );
+
+        if (!target) return;
+
+        document.getElementById('search').value = '';
+        target.click();
+
+        if (scroll) {
+            toolbar.scrollIntoView({
+                behavior: 'smooth',
+                block: 'start'
+            });
+        }
+    }
+
+    // Connect community filters to the main archive.
+    const community = document.getElementById(
+        'fwCommunityFilters'
+    );
+
+    if (community) {
+        community.addEventListener('click', function (e) {
+            const button = e.target.closest('button');
+            if (!button) return;
+
+            const name = button.textContent
+                .replace(/\s+\(\d+\)$/, '')
+                .trim();
+
+            if (name === 'All community clips') return;
+
+            selectSpecies(name, true);
+        });
+    }
+
+    // Add a permanent archive reset button.
+    if (!document.getElementById('fwResetFilter')) {
+        const reset = document.createElement('button');
+
+        reset.id = 'fwResetFilter';
+        reset.type = 'button';
+        reset.className = 'refresh';
+        reset.textContent = 'All clips';
+
+        reset.onclick = function () {
+            selectSpecies('All clips', false);
+        };
+
+        toolbar.querySelector('.tools').prepend(reset);
+    }
+})();
+</script>
 </body>
 </html>
