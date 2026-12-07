@@ -136,34 +136,65 @@ init();
 <script>
 (function () {
     const categories = [
-        "Schooling fish",
-        "Perch",
-        "Shiner perch",
-        "Pile perch",
-        "Striped seaperch",
-        "Kelp perch",
-        "Tubesnout",
-        "Pacific herring",
-        "Bluntnose sixgill shark",
-        "Pacific spiny dogfish",
-        "Lingcod",
-        "Harbor seal",
-        "Copper rockfish",
-        "Quillback rockfish",
-        "Spotted ratfish",
-        "Cabezon",
-        "Flatfish",
-        "Giant Pacific octopus",
-        "Dungeness crab",
-        "Red rock crab",
-        "Jellyfish",
-        "Scuba diver"
-    ];
+    "Schooling fish",
+    "Perch",
+    "Rockfish",
+    "Shark",
+    "Flatfish",
+    "Unknown fish",
+    "Environmental movement",
+    "No marine life",
+    "Pacific spiny dogfish",
+    "Bluntnose sixgill shark",
+    "Harbor seal",
+    "Lingcod",
+    "Shiner perch",
+    "Pile perch",
+    "Striped seaperch",
+    "Kelp perch",
+    "Tubesnout",
+    "Pacific herring",
+    "Pacific sand lance",
+    "Surf smelt",
+    "Copper rockfish",
+    "Quillback rockfish",
+    "Black rockfish",
+    "Brown rockfish",
+    "Yellowtail rockfish",
+    "Puget Sound rockfish",
+    "Spotted ratfish",
+    "Cabezon",
+    "Buffalo sculpin",
+    "Great sculpin",
+    "Red Irish lord",
+    "Pacific staghorn sculpin",
+    "Starry flounder",
+    "English sole",
+    "Sand sole",
+    "Painted greenling",
+    "Kelp greenling",
+    "Wolf eel",
+    "Pacific cod",
+    "Pacific hake",
+    "Pacific tomcod",
+    "Giant Pacific octopus",
+    "Dungeness crab",
+    "Red rock crab",
+    "Jellyfish",
+    "Squid",
+    "Shrimp",
+    "Sea star",
+    "Nudibranch",
+    "Skate",
+    "Scuba diver"
+];
 
     let selectedSpecies = "All clips";
     let visibleLimit = 48;
 
-    function getSpecies(event) {
+    window.fwCatalog = categories;
+    window.fwCommunityData = Object.create(null);
+    function getAI(event) {
         const matches = Array.isArray(event.ai_species_matches)
             ? event.ai_species_matches : [];
 
@@ -176,6 +207,9 @@ init();
         return [...new Set(names)];
     }
 
+    function clipName(event) {try{return decodeURIComponent(new URL(event.clip,base+'/').pathname.split('/').pop());}catch(e){return '';}}
+    function getCommunity(event){return window.fwCommunityData[clipName(event)]||{};}
+    function getSpecies(event){return [...new Set([...getAI(event),...Object.keys(getCommunity(event))])];}
     const panel = document.createElement("section");
     panel.id = "fwSpeciesPanel";
 
@@ -184,8 +218,8 @@ init();
         <div id="fwSpeciesCounters"></div>
         <p id="fwSpeciesNote">
             Select a category to view matching clips.
-            AI matches are experimental and are not
-            confirmed species sightings.
+            Counts include AI and community suggestions, deduplicated per recording.
+            Neither is a confirmed species sighting.
         </p>
     `;
 
@@ -215,7 +249,7 @@ init();
 
         const counts = new Map();
 
-        categories.forEach(name => counts.set(name, 0));
+        [...new Set([...categories,...(window.fwCatalog||[])])].forEach(name => counts.set(name, 0));
 
         let unclassified = 0;
 
@@ -307,8 +341,8 @@ init();
             return {
                 ...event,
                 common_name: names.join(" / "),
-                category: "AI match",
-                notes: "Experimental AI identification.",
+                category: Object.keys(getCommunity(event)).length ? (getAI(event).length ? "AI + community" : "Community suggestion") : "AI match",
+                notes: "AI: "+(getAI(event).join(" / ")||"Unclassified")+" · Community: "+(Object.entries(getCommunity(event)).map(([n,c])=>n+" ("+c+" vote"+(c===1?"":"s")+")").join(" / ")||"None"),
                 animal_visible: false
             };
         });
@@ -344,7 +378,7 @@ init();
 
     if (metricLabels.length >= 3) {
         metricLabels[1].textContent = "Unclassified clips";
-        metricLabels[2].textContent = "AI matched clips";
+        metricLabels[2].textContent = "Clips with identifications";
     }
 
     const info = document.querySelector(".info");
@@ -354,7 +388,7 @@ init();
             "FishWatch automatically records underwater activity " +
             "and uses local AI to classify marine life and scuba " +
             "divers. Select a category to view matching recordings. " +
-            "The archive refreshes every 60 seconds.";
+            "AI and community suggestions are labeled separately. Community votes refresh every 30 seconds.";
     }
 
     const liveLink = document.querySelector(
@@ -423,9 +457,9 @@ player.append(section);
 const form=section.querySelector('form'),select=section.querySelector('select'),votes=section.querySelector('#fw9Votes'),status=section.querySelector('#fw9Status'),submit=form.querySelector('button');let current='',generation=0;
 function voter(){let v=localStorage.getItem('fw9Voter');if(!/^[a-f0-9]{48}$/.test(v||'')){v=Array.from(crypto.getRandomValues(new Uint8Array(24)),x=>x.toString(16).padStart(2,'0')).join('');localStorage.setItem('fw9Voter',v)}return v;}
 function show(data){votes.textContent='Community votes: '+(Object.entries(data.votes||{}).map(([n,c])=>n+' '+c).join(' · ')||'None yet');}
-async function load(){const id=++generation;current='';submit.disabled=true;status.textContent='';votes.textContent='Loading community identifications…';select.replaceChildren(new Option('Choose identification',''));try{const n=decodeURIComponent(new URL(video.src).pathname.split('/').pop());const r=await fetch(base+'/community/api?clip='+encodeURIComponent(n),{cache:'no-store'});const data=await r.json();if(id!==generation)return;if(!r.ok)throw Error(data.error||'Unavailable');for(const name of data.categories)select.add(new Option(name,name));current=n;show(data);submit.disabled=false;}catch(e){if(id===generation)votes.textContent='Community service unavailable.';}}
+async function load(){const id=++generation;current='';submit.disabled=true;status.textContent='';votes.textContent='Loading community identifications…';select.replaceChildren(new Option('Choose identification',''));try{const n=decodeURIComponent(new URL(video.src).pathname.split('/').pop());const r=await fetch(base+'/community/api?clip='+encodeURIComponent(n),{cache:'no-store'});const data=await r.json();if(id!==generation)return;if(!r.ok)throw Error(data.error||'Unavailable');if(Array.isArray(data.categories)){window.fwCatalog=[...new Set([...window.fwCatalog,...data.categories])];for(const name of data.categories)select.add(new Option(name,name));render();}current=n;window.fwCommunityData[n]=data.votes||{};show(data);render();submit.disabled=false;}catch(e){if(id===generation)votes.textContent='Community service unavailable.';}}
 new MutationObserver(()=>{if(video.getAttribute('src'))load();else{generation++;current='';submit.disabled=true;}}).observe(video,{attributes:true,attributeFilter:['src']});
-form.addEventListener('submit',async e=>{e.preventDefault();if(!current||!select.value)return;const id=generation;submit.disabled=true;try{const r=await fetch(base+'/community/api',{method:'POST',body:new URLSearchParams({clip:current,label:select.value,voter:voter()})});const d=await r.json();if(id!==generation)return;if(!r.ok)throw Error(d.error||'Submission unavailable');show(d);status.textContent='Identification submitted. Thank you.';}catch(e){if(id===generation)status.textContent=e.message;}finally{if(id===generation)submit.disabled=false;}});
+form.addEventListener('submit',async e=>{e.preventDefault();if(!current||!select.value)return;const id=generation;submit.disabled=true;try{const r=await fetch(base+'/community/api',{method:'POST',body:new URLSearchParams({clip:current,label:select.value,voter:voter()})});const d=await r.json();if(id!==generation)return;if(!r.ok)throw Error(d.error||'Submission unavailable');show(d);window.fwCommunityData[current]=d.votes||{};render();status.textContent='Identification submitted. Thank you.';}catch(e){if(id===generation)status.textContent=e.message;}finally{if(id===generation)submit.disabled=false;}});
 })();
 </script>
 
@@ -441,7 +475,7 @@ form.addEventListener('submit',async e=>{e.preventDefault();if(!current||!select
 'use strict';
 const endpoint='https://joshuas-macbook-pro.tail4c3dfc.ts.net';
 const panel=document.createElement('section');panel.id='fwCommunitySummary';
-panel.innerHTML='<div class="eyebrow">RUNTIME / COMMUNITY OBSERVATIONS</div><h2>Community identifications</h2><p id="fwCommunityStatus" aria-live="polite">Loading community identifications…</p><div id="fwCommunityFilters"></div><div id="fwCommunityRows"></div><button id="fwCommunityMore" class="refresh" type="button" hidden>Show more</button><p>Community suggestions are not confirmed species observations. AI matches are counted separately.</p>';
+panel.innerHTML='<div class="eyebrow">RUNTIME / COMMUNITY OBSERVATIONS</div><h2>Community identifications</h2><p id="fwCommunityStatus" aria-live="polite">Loading community identifications…</p><div id="fwCommunityFilters"></div><div id="fwCommunityRows"></div><button id="fwCommunityMore" class="refresh" type="button" hidden>Show more</button><p>Community suggestions are not confirmed species observations. The main species counters include both AI and community matches, counted once per clip.</p>';
 const anchor=document.querySelector('#fwSpeciesPanel')||document.querySelector('.toolbar');if(!anchor)return;anchor.before(panel);
 const status=panel.querySelector('#fwCommunityStatus'),filters=panel.querySelector('#fwCommunityFilters'),list=panel.querySelector('#fwCommunityRows'),more=panel.querySelector('#fwCommunityMore');
 let data={},selected='',limit=10,busy=false,hasData=false;
@@ -455,7 +489,7 @@ function renderSummary(){
  const all=Object.entries(data).sort((a,b)=>b[0].localeCompare(a[0]));const byLabel=new Map();let votes=0;
  for(const [,labels] of all){for(const [label,count] of Object.entries(labels)){byLabel.set(label,(byLabel.get(label)||0)+1);votes+=count;}}
  status.textContent=votes.toLocaleString()+' community '+(votes===1?'submission':'submissions')+' · '+all.length.toLocaleString()+' clips with suggestions';
- if(selected&&!byLabel.has(selected))selected='';filters.replaceChildren();
+ for(const label of window.fwCatalog||[])if(!byLabel.has(label))byLabel.set(label,0);if(selected&&!byLabel.has(selected))selected='';filters.replaceChildren();
  for(const [label,count] of [['',all.length],...Array.from(byLabel).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]))]){const b=button((label||'All community clips')+' ('+count+')',()=>{selected=label;limit=10;renderSummary()});b.setAttribute('aria-pressed',String(selected===label));filters.append(b);}
  const filtered=all.filter(([,labels])=>!selected||Object.prototype.hasOwnProperty.call(labels,selected));list.replaceChildren();
  if(!filtered.length){const p=document.createElement('p');p.textContent='No community suggestions yet.';list.append(p);}
@@ -464,7 +498,7 @@ function renderSummary(){
  more.hidden=filtered.length<=limit;annotate();
 }
 more.addEventListener('click',()=>{limit+=20;renderSummary()});
-async function refreshCommunity(){if(busy)return;busy=true;try{const r=await fetch(endpoint+'/community/summary',{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);const result=await r.json();if(!result.clips||typeof result.clips!=='object')throw Error('Invalid summary');data=result.clips;hasData=true;renderSummary();}catch(e){status.textContent=hasData?'Community feed offline; showing last saved view.':'Community feed unavailable ('+e.message+'). Check the Mac community summary service.';}finally{busy=false;}}
+async function refreshCommunity(){if(busy)return;busy=true;try{const r=await fetch(endpoint+'/community/summary',{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);const result=await r.json();if(!result.clips||typeof result.clips!=='object')throw Error('Invalid summary');data=result.clips;window.fwCommunityData=data;if(Array.isArray(result.categories))window.fwCatalog=[...new Set([...window.fwCatalog,...result.categories])];hasData=true;renderSummary();if(typeof render==='function')render();}catch(e){status.textContent=hasData?'Community feed offline; showing last saved view.':'Community feed unavailable ('+e.message+'). Check the Mac community summary service.';}finally{busy=false;}}
 const grid=document.getElementById('grid');if(grid)new MutationObserver(()=>annotate()).observe(grid,{childList:true});
 const voteStatus=document.getElementById('fw9Status');if(voteStatus)new MutationObserver(()=>{if(voteStatus.textContent.includes('Identification submitted'))refreshCommunity()}).observe(voteStatus,{childList:true,characterData:true,subtree:true});
 refreshCommunity();setInterval(refreshCommunity,30000);window.addEventListener('focus',refreshCommunity);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshCommunity()});
