@@ -92,5 +92,273 @@ $('close').addEventListener('click',()=>$('player').close());
 $('player').addEventListener('close',()=>{$('video').pause();$('video').removeAttribute('src');$('video').load();});
 init();
 </script>
+ <style>
+#fwSpeciesPanel {
+    margin: 30px 0;
+}
+#fwSpeciesCounters {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+    gap: 10px;
+}
+.fw-counter {
+    background: #171a1e;
+    border: 1px solid #363b42;
+    border-radius: 8px;
+    padding: 16px;
+    color: #eceff1;
+    cursor: pointer;
+    text-align: left;
+}
+.fw-counter:hover,
+.fw-counter.active {
+    background: #303339;
+    border-color: #ffffff;
+}
+.fw-counter strong {
+    display: block;
+    font-size: 28px;
+}
+.fw-counter span {
+    font-size: 13px;
+}
+#fwSpeciesNote {
+    color: #a0a8ad;
+    font-size: 12px;
+}
+#fwMore {
+    margin: 20px auto;
+    display: block;
+}
+</style>
+
+<script>
+(function () {
+    const categories = [
+        "Bluntnose sixgill shark",
+        "Pacific spiny dogfish",
+        "Lingcod",
+        "Harbor seal",
+        "Copper rockfish",
+        "Quillback rockfish",
+        "Spotted ratfish",
+        "Cabezon",
+        "Flatfish",
+        "Giant Pacific octopus",
+        "Dungeness crab",
+        "Red rock crab",
+        "Jellyfish",
+        "Scuba diver"
+    ];
+
+    let selectedSpecies = "All clips";
+    let visibleLimit = 48;
+
+    function getSpecies(event) {
+        const matches = Array.isArray(event.ai_species_matches)
+            ? event.ai_species_matches : [];
+
+        const names = matches
+            .map(m => String(m.name || "").trim())
+            .filter(Boolean)
+            .map(name => /diver/i.test(name)
+                ? "Scuba diver" : name);
+
+        return [...new Set(names)];
+    }
+
+    const panel = document.createElement("section");
+    panel.id = "fwSpeciesPanel";
+
+    panel.innerHTML = `
+        <h2>Species &amp; Diver Activity</h2>
+        <div id="fwSpeciesCounters"></div>
+        <p id="fwSpeciesNote">
+            Select a category to view matching clips.
+            AI matches are experimental and are not
+            confirmed species sightings.
+        </p>
+    `;
+
+    const toolbar = document.querySelector(".toolbar");
+    toolbar.before(panel);
+
+    const more = document.createElement("button");
+    more.id = "fwMore";
+    more.className = "refresh";
+    more.textContent = "Load more recordings";
+    document.getElementById("grid").after(more);
+
+    more.onclick = function () {
+        visibleLimit += 48;
+        render();
+    };
+
+    const originalRender = render;
+
+    render = function () {
+        const allEvents = events;
+
+        const clips = [...new Map(
+            allEvents.filter(e => e.clip)
+                .map(e => [e.clip, e])
+        ).values()];
+
+        const counts = new Map();
+
+        categories.forEach(name => counts.set(name, 0));
+
+        let unclassified = 0;
+
+        clips.forEach(event => {
+            const names = getSpecies(event);
+
+            if (!names.length) {
+                unclassified++;
+            }
+
+            names.forEach(name => {
+                counts.set(name, (counts.get(name) || 0) + 1);
+            });
+        });
+
+        const counters = document.getElementById(
+            "fwSpeciesCounters"
+        );
+
+        counters.replaceChildren();
+
+        function addCounter(name, count) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "fw-counter";
+
+            if (selectedSpecies === name) {
+                button.classList.add("active");
+            }
+
+            const number = document.createElement("strong");
+            number.textContent = count.toLocaleString();
+
+            const label = document.createElement("span");
+            label.textContent = name;
+
+            button.append(number, label);
+
+            button.onclick = function () {
+                selectedSpecies = name;
+                visibleLimit = 48;
+                render();
+            };
+
+            counters.append(button);
+        }
+
+        addCounter("All clips", clips.length);
+
+        counts.forEach((count, name) => {
+            addCounter(name, count);
+        });
+
+        addCounter("Unclassified", unclassified);
+
+        let filtered = clips.filter(event => {
+            const names = getSpecies(event);
+
+            if (selectedSpecies === "All clips") {
+                return true;
+            }
+
+            if (selectedSpecies === "Unclassified") {
+                return names.length === 0;
+            }
+
+            return names.includes(selectedSpecies);
+        });
+
+        const search = document.getElementById("search")
+            .value.trim().toLowerCase();
+
+        filtered = filtered.filter(event => [
+            event.observed_at,
+            event.common_name,
+            event.scientific_name,
+            event.notes,
+            event.category,
+            ...getSpecies(event)
+        ].join(" ").toLowerCase().includes(search));
+
+        const totalMatching = filtered.length;
+
+        events = filtered.slice(0, visibleLimit).map(event => {
+            const names = getSpecies(event);
+
+            if (!names.length) return event;
+
+            return {
+                ...event,
+                common_name: names.join(" / "),
+                category: "AI match",
+                notes: "Experimental AI identification.",
+                animal_visible: false
+            };
+        });
+
+        const searchBox = document.getElementById("search");
+        const savedSearch = searchBox.value;
+
+        try {
+            searchBox.value = "";
+            originalRender();
+        } finally {
+            searchBox.value = savedSearch;
+            events = allEvents;
+        }
+
+        document.getElementById("total").textContent =
+            clips.length.toLocaleString();
+
+        document.getElementById("identified").textContent =
+            (clips.length - unclassified).toLocaleString();
+
+        document.getElementById("unreviewed").textContent =
+            unclassified.toLocaleString();
+
+        toolbar.querySelector("h2").textContent =
+            selectedSpecies + " (" + totalMatching + ")";
+
+        more.hidden = totalMatching <= visibleLimit;
+        more.style.display = more.hidden ? "none" : "block";
+    };
+
+    const metricLabels = document.querySelectorAll(".metric span");
+
+    if (metricLabels.length >= 3) {
+        metricLabels[1].textContent = "Unclassified clips";
+        metricLabels[2].textContent = "AI matched clips";
+    }
+
+    const info = document.querySelector(".info");
+
+    if (info) {
+        info.textContent =
+            "FishWatch automatically records underwater activity " +
+            "and uses local AI to classify marine life and scuba " +
+            "divers. Select a category to view matching recordings. " +
+            "The archive refreshes every 60 seconds.";
+    }
+
+    const liveLink = document.querySelector(
+        'a[href*="youtube.com"]'
+    );
+
+    if (liveLink) {
+        liveLink.href =
+            "https://www.youtube.com/@highlinemastcenteraquarium/live";
+    }
+
+    if (events.length) render();
+})();
+</script>
 </body>
 </html>
