@@ -504,5 +504,33 @@ const voteStatus=document.getElementById('fw9Status');if(voteStatus)new Mutation
 refreshCommunity();setInterval(refreshCommunity,30000);window.addEventListener('focus',refreshCommunity);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshCommunity()});
 })();
 </script>
+ <script>
+(function () {
+    const panel = document.getElementById('fwCommunitySummary');
+    if (!panel || panel.querySelector('details')) return;
+
+    const details = document.createElement('details');
+    const summary = document.createElement('summary');
+
+    summary.style.cssText = 'cursor:pointer;';
+
+    const heading = panel.querySelector('h2');
+    const status = panel.querySelector('#fwCommunityStatus');
+
+    heading.style.display = 'inline';
+    heading.style.fontSize = '20px';
+    status.style.margin = '8px 0 0';
+
+    summary.append(heading, status);
+    details.append(summary);
+
+    while (panel.firstChild) {
+        details.append(panel.firstChild);
+    }
+
+    panel.append(details);
+    details.open = false;
+})();
+</script>
 </body>
 </html>
