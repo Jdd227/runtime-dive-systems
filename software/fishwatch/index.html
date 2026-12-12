@@ -18,6 +18,16 @@ footer{border-top:1px solid var(--stroke);font-size:12px;color:var(--muted);padd
 dialog{width:min(940px,calc(100% - 24px));border:1px solid #565b61;border-radius:9px;background:var(--panel);padding:0;color:#fff}dialog::backdrop{background:#000c}.playerbar{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;gap:12px;border-bottom:1px solid var(--stroke)}.playerbar strong{font-size:14px}.playerbar button{color:#fff;background:transparent;border:1px solid #6b6d73;border-radius:6px;cursor:pointer;padding:8px 13px}dialog video{width:100%;max-height:75vh;display:block;background:#000}.playerfoot{padding:14px 18px;display:flex;gap:15px;flex-wrap:wrap;justify-content:space-between;font-size:12px;color:var(--muted)}.playerfoot a{color:#e0e4e6}
 @media(max-width:640px){.wrap{padding:0 16px}.hero{padding-top:37px}.toplinks{gap:10px}.toplinks a:first-child{display:none}.metric{padding:13px}.metric strong{font-size:22px}.tools,.input{width:100%}.input{flex:1}.refresh{flex:0 0 auto}}
 </style>
+<style>
+.fwClipIdentity{display:flex;align-items:flex-end;gap:8px;margin:10px 0;color:var(--muted);font-size:12px;min-width:0}
+.fwClipIdentity label{display:block;min-width:0;flex:1}
+.fwClipIdentity input{display:block;width:100%;margin-top:4px;background:transparent;color:var(--fg);border:1px solid var(--stroke);border-radius:5px;padding:7px;font:12px ui-monospace,SFMono-Regular,monospace}
+.fwClipIdentity button{flex:none;background:transparent;color:var(--fg);border:1px solid var(--stroke);border-radius:5px;padding:7px 9px;cursor:pointer;white-space:nowrap}
+.fwClipIdentity button:hover{background:#303339}
+.fwCommunityRow>div:first-child{min-width:0;flex:1}
+#fwPlayerClipIdentity{padding:0 18px}
+#fwPlayerClipIdentity:empty{display:none}
+</style>
 </head>
 <body>
 <header><div class="wrap header"><a class="logo" href="/" aria-label="RunTime Dive Systems home"><img class="mark" src="/assets/runtime-monogram.png" alt=""><img class="wordmark" src="/assets/runtime-logo.png" alt="RunTime Dive Systems"></a><nav class="toplinks"><a href="/projects/">Projects</a><a href="https://www.youtube.com/live/6uSmHN47Qd0" target="_blank" rel="noopener noreferrer">Watch livestream</a></nav></div></header>
@@ -25,7 +35,7 @@ dialog{width:min(940px,calc(100% - 24px));border:1px solid #565b61;border-radius
 <main class="wrap">
 <div class="stats"><div class="metric"><strong id="total">—</strong><span>Available clips</span></div><div class="metric"><strong id="unreviewed">—</strong><span>Unreviewed events</span></div><div class="metric"><strong id="identified">—</strong><span>Identified wildlife</span></div></div>
 <p class="info">Clips are recorded automatically by FishWatch and displayed here remotely. The current detector recognizes movement, not fish species. New recordings appear when saved and are checked every 60 seconds. If the recording server or public connection is offline, the archive will be unavailable.</p>
-<div class="toolbar"><h2>Event archive</h2><div class="tools"><input class="input" id="search" type="search" placeholder="Search date, species, notes" aria-label="Search recordings"><button class="refresh" type="button" id="refresh">Refresh</button></div></div>
+<div class="toolbar"><h2>Event archive</h2><div class="tools"><input class="input" id="search" type="search" placeholder="Search clip ID, date, species, notes" aria-label="Search recordings"><button class="refresh" type="button" id="refresh">Refresh</button></div></div>
 <div class="grid" id="grid"><div class="empty"><strong>Connecting</strong>Loading recorded events.</div></div>
 </main>
 <dialog id="player" aria-label="Saved recording"><div class="playerbar"><strong id="clip-title">FishWatch recording</strong><button id="close" type="button">Close</button></div><video id="video" controls playsinline preload="metadata"></video><div class="playerfoot"><span id="clip-date"></span><a id="download" target="_blank" rel="noopener noreferrer">Open video</a></div></dialog>
@@ -38,9 +48,34 @@ const apiUrl=p=>new URL(p,base+'/').href;
 const field=(o,key)=>String(o?.[key]??'');
 function elt(tag,cls,value){const e=document.createElement(tag);e.className=cls;e.textContent=value;return e;}
 function online(isOnline,label){$('connection').dataset.online=String(isOnline);$('connection').textContent=label;}
+function clipIdentifier(r){
+ if(!r?.clip)return '';
+ try{return decodeURIComponent(new URL(r.clip,base+'/').pathname.split('/').pop()||'');}catch(e){return '';}
+}
+function normalizeClipSearch(value){
+ const q=String(value||'').trim();
+ if(/^https?:\/\//i.test(q)){try{return decodeURIComponent(new URL(q).pathname.split('/').pop()||'').toLowerCase();}catch(e){}}
+ return q.toLowerCase();
+}
+function clipIdentityRow(id){
+ const row=elt('div','fwClipIdentity','');
+ if(!id){row.hidden=true;return row;}
+ const label=elt('label','','Clip ID');
+ const input=document.createElement('input');
+ input.type='text';input.readOnly=true;input.value=id;input.setAttribute('aria-label','Clip ID');
+ input.addEventListener('focus',()=>input.select());
+ label.append(input);
+ const copy=elt('button','','Copy ID');copy.type='button';
+ copy.addEventListener('click',async()=>{
+  try{await navigator.clipboard.writeText(id);copy.textContent='Copied';}
+  catch(e){input.focus();input.select();try{copy.textContent=document.execCommand('copy')?'Copied':'Copy selected ID';}catch(e){copy.textContent='Copy selected ID';}}
+  setTimeout(()=>{copy.textContent='Copy ID';},2000);
+ });
+ row.append(label,copy);return row;
+}
 function render(){
- const search=$('search').value.trim().toLowerCase();
- const selected=events.filter(r=>[r.observed_at,r.common_name,r.scientific_name,r.notes,r.category].join(' ').toLowerCase().includes(search));
+ const search=normalizeClipSearch($('search').value);
+ const selected=events.filter(r=>[clipIdentifier(r),r.observed_at,r.common_name,r.scientific_name,r.notes,r.category].join(' ').toLowerCase().includes(search));
  $('total').textContent=events.filter(r=>r.clip).length;
  $('unreviewed').textContent=events.filter(r=>r.category==='unreviewed').length;
  $('identified').textContent=events.filter(r=>r.animal_visible===true).length;
@@ -48,11 +83,12 @@ function render(){
  if(!selected.length){const empty=elt('div','empty','');empty.append(elt('strong','',events.length?'No matches':'No recordings yet'));empty.append(elt('span','',events.length?'Try another search.':'FishWatch is connected, but no clips are available in the archive.'));grid.append(empty);return;}
  for(const r of selected){
   const card=elt('article','card',''),pic=elt('div','image','No snapshot');
-  try{card.dataset.fwClip=decodeURIComponent(new URL(r.clip,base+'/').pathname.split('/').pop());}catch(e){}
+  const clipId=clipIdentifier(r);if(clipId)card.dataset.fwClip=clipId;
   if(r.snapshot){const im=document.createElement('img');im.src=apiUrl(r.snapshot);im.loading='lazy';im.alt='Still frame from saved recording';im.onerror=()=>{pic.textContent='Snapshot unavailable';};pic.replaceChildren(im);}
   const bd=elt('div','cardbody','');bd.append(elt('span','tag',field(r,'category')||'unreviewed'));bd.append(elt('h3','',field(r,'common_name')||'Unreviewed movement'));
   const time=new Date(r.observed_at||'');bd.append(elt('div','time',isNaN(time.getTime())?field(r,'observed_at'):time.toLocaleString()));
   bd.append(elt('p','notes',field(r,'notes')||'Not yet reviewed'));
+  if(clipId)bd.append(clipIdentityRow(clipId));
   const btn=elt('button','play',r.clip?'Watch clip':'Clip unavailable');btn.type='button';btn.disabled=!r.clip;
   if(r.clip){btn.addEventListener('click',()=>{
    $('clip-title').textContent=field(r,'common_name')||'FishWatch recording';
@@ -207,7 +243,7 @@ init();
         return [...new Set(names)];
     }
 
-    function clipName(event) {try{return decodeURIComponent(new URL(event.clip,base+'/').pathname.split('/').pop());}catch(e){return '';}}
+    function clipName(event) {return clipIdentifier(event);}
     function getCommunity(event){return window.fwCommunityData[clipName(event)]||{};}
     function getSpecies(event){return [...new Set([...getAI(event),...Object.keys(getCommunity(event))])];}
     const panel = document.createElement("section");
@@ -305,7 +341,13 @@ init();
 
         addCounter("Unclassified", unclassified);
 
+        const search = normalizeClipSearch(document.getElementById("search").value);
+        const idLookup = !!search && clips.some(event => {
+            const id=clipName(event).toLowerCase();
+            return id && (id===search || id.replace(/\.mp4$/i,'')===search);
+        });
         let filtered = clips.filter(event => {
+            if(idLookup)return true;
             const names = getSpecies(event);
 
             if (selectedSpecies === "All clips") {
@@ -319,10 +361,10 @@ init();
             return names.includes(selectedSpecies);
         });
 
-        const search = document.getElementById("search")
-            .value.trim().toLowerCase();
-
-        filtered = filtered.filter(event => [
+        filtered = filtered.filter(event => idLookup
+            ? [clipName(event).toLowerCase(),clipName(event).toLowerCase().replace(/\.mp4$/i,'')].includes(search)
+            : [
+            clipName(event),
             event.observed_at,
             event.common_name,
             event.scientific_name,
@@ -368,7 +410,7 @@ init();
             unclassified.toLocaleString();
 
         toolbar.querySelector("h2").textContent =
-            selectedSpecies + " (" + totalMatching + ")";
+            (idLookup ? "Clip ID search" : selectedSpecies) + " (" + totalMatching + ")";
 
         more.hidden = totalMatching <= visibleLimit;
         more.style.display = more.hidden ? "none" : "block";
@@ -494,7 +536,7 @@ function renderSummary(){
  const filtered=all.filter(([,labels])=>!selected||Object.prototype.hasOwnProperty.call(labels,selected));list.replaceChildren();
  if(!filtered.length){const p=document.createElement('p');p.textContent='No community suggestions yet.';list.append(p);}
  const archive=new Map((typeof events!=='undefined'&&Array.isArray(events)?events:[]).map(r=>[nameOf(r.clip),r]));
- for(const [n,labels] of filtered.slice(0,limit)){const r=archive.get(n),row=document.createElement('div'),description=document.createElement('div'),title=document.createElement('strong'),date=document.createElement('small');row.className='fwCommunityRow';title.textContent=tally(labels);const d=new Date(r?.observed_at||'');date.textContent=isNaN(d.getTime())?n:d.toLocaleString();description.append(title,date);row.append(description,button('Watch clip',()=>openClip(n,r)));list.append(row);}
+ for(const [n,labels] of filtered.slice(0,limit)){const r=archive.get(n),row=document.createElement('div'),description=document.createElement('div'),title=document.createElement('strong'),date=document.createElement('small');row.className='fwCommunityRow';title.textContent=tally(labels);const d=new Date(r?.observed_at||'');date.textContent=isNaN(d.getTime())?n:d.toLocaleString();description.append(title,date,clipIdentityRow(n));row.append(description,button('Watch clip',()=>openClip(n,r)));list.append(row);}
  more.hidden=filtered.length<=limit;annotate();
 }
 more.addEventListener('click',()=>{limit+=20;renderSummary()});
@@ -624,6 +666,21 @@ refreshCommunity();setInterval(refreshCommunity,30000);window.addEventListener('
 
         toolbar.querySelector('.tools').prepend(reset);
     }
+})();
+</script>
+<script>
+(function(){
+ const video=document.getElementById('video'),player=document.getElementById('player');
+ if(!video||!player)return;
+ const host=document.createElement('div');host.id='fwPlayerClipIdentity';
+ player.querySelector('.playerfoot').after(host);
+ function updateClipId(){
+  host.replaceChildren();
+  const src=video.getAttribute('src');
+  if(src){const id=clipIdentifier({clip:src});if(id)host.append(clipIdentityRow(id));}
+ }
+ new MutationObserver(updateClipId).observe(video,{attributes:true,attributeFilter:['src']});
+ updateClipId();
 })();
 </script>
 </body>
