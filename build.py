@@ -140,6 +140,8 @@ OUT.mkdir();shutil.copytree(ROOT/'assets',OUT/'assets')
 # Publish the standalone trimix calculator
 shutil.copytree(ROOT/'software'/'trimix', OUT/'software'/'trimix')
 shutil.copytree(ROOT/'software'/'fishwatch', OUT/'software'/'fishwatch')
+# Unlisted experimental GPS pod receiver.
+shutil.copytree(ROOT/'software'/'runtime-nav', OUT/'software'/'runtime-nav')
 body=f'''<section class="hero"><img class="hero-logo" src="{url('assets/runtime-logo.png')}" alt="RunTime Technical Diving"><p class="eyebrow">Pacific Northwest</p><h1>I'm Josh, a PNW diver.</h1><p>These are the projects I've made and the things I'm still working on: software, dive gear, underwater photography, and a few ideas from the workbench.</p><div class="links"><a href="#software">See my projects ↓</a><a href="{url('about/')}">A little about me →</a></div></section>'''
 body+='<div id="software">'+section('Software projects','projects/','<div class="projects">'+''.join(project_card(p) for p in PROJECTS)+'</div>','Tools that are running, projects still in development, and links to try them.')+'</div>'
 body+=section('Underwater photography','photos/',photos_block(3),'Cold water, wrecks, and marine life in the Pacific Northwest.','View photographs')
@@ -252,7 +254,8 @@ for path in OUT.rglob('*.html'):
         target=html.unescape(target)
         if urlparse(target).scheme or target.startswith('#'):continue
         resolved=target.removeprefix(BASE).lstrip('/').split('#')[0]
-        local=OUT/resolved
+        # NAV uses relative paths for installable/offline assets.
+        local=(path.parent / target.split('#')[0]) if path.is_relative_to(OUT/'software'/'runtime-nav') and target.startswith('./') else OUT/resolved
         if not local.is_file() and not (local/'index.html').is_file():raise ValueError(f'Broken internal link in {path}: {target}')
 print(f'Built {len(list(OUT.rglob("*.html")))} pages; {len(POSTS)} published posts; all internal links valid.')
 
@@ -262,8 +265,8 @@ SITE_URL = "https://runtimedivesystems.com"
 pages = []
 for page in OUT.rglob("index.html"):
     route = page.parent.relative_to(OUT).as_posix()
-    if route == "projects/tricell":
-        continue  # Exclude old moved-project page
+    if route in ("projects/tricell", "software/runtime-nav"):
+        continue  # Exclude old moved-project page and unlisted NAV prototype
     address = SITE_URL + ("/" if route == "." else f"/{route}/")
     pages.append(address)
 
