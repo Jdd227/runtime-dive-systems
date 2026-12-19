@@ -142,7 +142,9 @@ shutil.copytree(ROOT/'software'/'trimix', OUT/'software'/'trimix')
 shutil.copytree(ROOT/'software'/'fishwatch', OUT/'software'/'fishwatch')
 # Unlisted experimental GPS pod receiver.
 shutil.copytree(ROOT/'software'/'runtime-nav', OUT/'software'/'runtime-nav')
-shutil.copytree(ROOT/'software'/'runtime-nav-alki', OUT/'software'/'runtime-nav-alki')
+if (ROOT/'software'/'runtime-nav-alki').is_dir():
+    shutil.copytree(ROOT/'software'/'runtime-nav-alki', OUT/'software'/'runtime-nav-alki')
+shutil.copytree(ROOT/'software'/'runtime-nav-maps', OUT/'software'/'runtime-nav-maps')
 body=f'''<section class="hero"><img class="hero-logo" src="{url('assets/runtime-logo.png')}" alt="RunTime Technical Diving"><p class="eyebrow">Pacific Northwest</p><h1>I'm Josh, a PNW diver.</h1><p>These are the projects I've made and the things I'm still working on: software, dive gear, underwater photography, and a few ideas from the workbench.</p><div class="links"><a href="#software">See my projects ↓</a><a href="{url('about/')}">A little about me →</a></div></section>'''
 body+='<div id="software">'+section('Software projects','projects/','<div class="projects">'+''.join(project_card(p) for p in PROJECTS)+'</div>','Tools that are running, projects still in development, and links to try them.')+'</div>'
 body+=section('Underwater photography','photos/',photos_block(3),'Cold water, wrecks, and marine life in the Pacific Northwest.','View photographs')
@@ -256,7 +258,7 @@ for path in OUT.rglob('*.html'):
         if urlparse(target).scheme or target.startswith('#'):continue
         resolved=target.removeprefix(BASE).lstrip('/').split('#')[0]
         # NAV uses relative paths for installable/offline assets.
-        local=(path.parent / target.split('#')[0]) if any(path.is_relative_to(OUT/'software'/slug) for slug in ('runtime-nav','runtime-nav-alki')) and target.startswith('./') else OUT/resolved
+        local=(path.parent / target.split('#')[0]) if any(path.is_relative_to(OUT/'software'/slug) for slug in ('runtime-nav','runtime-nav-alki','runtime-nav-maps')) and target.startswith('./') else OUT/resolved
         if not local.is_file() and not (local/'index.html').is_file():raise ValueError(f'Broken internal link in {path}: {target}')
 print(f'Built {len(list(OUT.rglob("*.html")))} pages; {len(POSTS)} published posts; all internal links valid.')
 
@@ -266,7 +268,7 @@ SITE_URL = "https://runtimedivesystems.com"
 pages = []
 for page in OUT.rglob("index.html"):
     route = page.parent.relative_to(OUT).as_posix()
-    if route in ("projects/tricell", "software/runtime-nav", "software/runtime-nav-alki"):
+    if route in ("projects/tricell", "software/runtime-nav", "software/runtime-nav-alki", "software/runtime-nav-maps"):
         continue  # Exclude old moved-project page and unlisted NAV prototype
     address = SITE_URL + ("/" if route == "." else f"/{route}/")
     pages.append(address)

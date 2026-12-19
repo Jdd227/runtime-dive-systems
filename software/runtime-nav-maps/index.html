@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="theme-color" content="#101518">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<link rel="stylesheet" href="./nav.css">
+<title>RunTime NAV · Offline Maps</title>
+</head>
+<body>
+<main>
+<header><div class="wordmark">RUNTIME <span>NAV</span></div><span id="offline" class="chip">PREPARING OFFLINE</span></header>
+<div class="subhead"><span>GPS POD RECEIVER</span><span>V1.2 · OFFLINE MAPS</span></div>
+<section class="site-picker" aria-label="Select dive site">
+<label for="siteSelect">DIVE SITE</label>
+<select id="siteSelect"><option value="alki">Alki Fishing Reef</option><option value="redondo">Redondo</option><option value="les-davis">Les Davis</option></select>
+<span class="fine">Each site has a separate saved session.</span>
+</section>
+<section class="actions" aria-label="Scan actions">
+<button class="primary" id="entryBtn">SET ENTRY<span>Scan pod</span></button>
+<button class="primary scan" id="scanBtn" disabled>SCAN POD<span>Update position</span></button>
+</section>
+<section class="map-panel panel" aria-label="Bathymetry research map">
+  <div class="section-head map-head"><div><div class="eyebrow">OFFLINE BATHYMETRY</div><h2 id="mapTitle">Alki Fishing Reef</h2></div><span class="chip" id="mapMode">NO FIX</span></div>
+  <p class="fine map-caution">Research display · recorded surface fixes only</p>
+  <div class="map-frame">
+    <canvas id="bathyMap" aria-label="North-up historical bathymetry with recorded pod surface fixes" role="img"></canvas>
+    <div class="map-north" aria-hidden="true">N ↑</div>
+    <div class="map-controls" aria-label="Map zoom"><button id="mapPlus" aria-label="Zoom in">+</button><button id="mapMinus" aria-label="Zoom out">−</button></div>
+  </div>
+  <div class="map-actions"><button id="mapArea">Full area</button><button id="mapReef">Site detail</button><button id="mapLatest" disabled>Latest fix</button></div>
+  <div class="map-legend"><span><i class="legend-entry"></i>Entry</span><span><i class="legend-latest"></i>Latest fix</span><span><i class="legend-older"></i>Previous fix</span></div>
+  <p id="mapStatus" class="map-status" role="status">Map loading…</p>
+  <p class="fine map-source">Historical 1 m grid · 10 ft contours · MLLW, not live depth. Shading emphasizes relief; dark gray = masked data. Research display only, not a navigation chart. Markers are pod surface fixes, not diver positions. No path inferred between fixes.</p>
+  <details class="source-details"><summary>Data source &amp; limitations</summary><p>Washington DNR Nearshore Habitat Program (Cowdrey, 2024), USGS CoNED topobathy and NOAA VDatum. Significant interpolation; source surveys vary in date and quality. Grid size does not establish positional accuracy. DNR specifies this product is not for navigation. <a href="https://gis.dnr.wa.gov/image/rest/services/Aquatics/WA_bathymetry_CoNED_MLLW/ImageServer/info/iteminfo">Dataset metadata</a>.</p><p><span id="mapBounds"></span> WGS84. GPS error estimates omit drift, line angle and diver movement.</p></details>
+</section>
+<section class="hero" aria-label="Navigation summary">
+  <div class="hero-top"><span class="eyebrow">DISTANCE FROM ENTRY</span><span id="mode" class="chip">NO ENTRY</span></div>
+  <div class="distance"><span id="distance">—</span><span class="unit">ft</span></div>
+  <div class="bearing-row">
+    <div class="dial" aria-hidden="true"><span class="north">N</span><span class="east">E</span><span class="south">S</span><span class="west">W</span><div id="needle" class="needle" hidden></div><span class="center-dot"></span></div>
+    <div><div class="eyebrow">TRUE BEARING TO ENTRY</div><div id="bearing">—</div><div id="bearingNote" class="fine">Not a live compass</div></div>
+  </div>
+  <div id="navWarning" class="notice">Scan a fresh surface fix to set your entry.</div>
+</section>
+
+<section class="telemetry">
+<div><span>LAST FIX AGE</span><b id="age">—</b></div>
+<div><span>GPS EST. ACCURACY</span><b id="accuracy">—</b></div>
+<div><span>SATELLITES USED</span><b id="sats">—</b></div>
+<div><span>ENTRY EST. ACCURACY</span><b id="entryAccuracy">—</b></div>
+</section>
+<section class="panel">
+  <div class="section-head"><h2>Deployment history</h2><button id="exportBtn" class="text-btn" disabled>Export CSV</button></div>
+  <div id="historyEmpty" class="fine">Your entry and subsequent scanned fixes will appear here.</div>
+  <ol id="history"></ol>
+</section>
+<details class="panel" id="tools">
+  <summary>Manual entry &amp; bench tools</summary>
+  <label for="raw">Paste a RunTime QR packet</label>
+  <textarea id="raw" rows="3" spellcheck="false" autocomplete="off" autocapitalize="none" placeholder="RT1,latitude,longitude,UTC,accuracy_mm,satellites"></textarea>
+  <div class="mini-buttons"><button id="manualEntry">Set entry from text</button><button id="manualUpdate">Update from text</button></div>
+  <button id="demoBtn">Start simulated session</button>
+  <button id="demoNext">Add simulated fix</button>
+</details>
+<div class="footer-row"><span id="storageStatus" class="fine">Session saved on this device.</span><button class="text-btn danger" id="resetBtn">Reset session</button></div>
+<p class="disclaimer">Scans and deployment history stay on this device. Experimental surface-fix receiver. Not a live underwater position, compass, path to safety or validated dive navigation device. Fix age and horizontal accuracy refer to the pod; line angle, drift and diver movement are not measured.</p>
+</main>
+
+<div id="scanner" class="overlay" hidden>
+<section class="sheet" role="dialog" aria-modal="true" aria-label="Scan pod">
+ <div class="section-head"><h2 id="scannerTitle">Scan pod</h2><button id="closeScan" class="text-btn">Close</button></div>
+ <div id="cameraBox" class="camera"><video id="video" playsinline muted autoplay></video><div class="target" aria-hidden="true"></div></div>
+ <p id="scanStatus" role="status">Point the rear camera at the pod's QR code.</p>
+ <section id="candidate" hidden>
+  <div id="candidateInfo" class="candidate-info"></div>
+  <div class="mini-buttons"><button class="primary" id="acceptFix">Save fix</button><button id="rescan">Rescan</button></div>
+ </section>
+ <div id="fallback"><label class="file-button" for="photo">Scan a photo instead</label><input id="photo" type="file" accept="image/*" capture="environment" hidden><button id="manualFallback" class="text-btn">Paste QR text</button></div>
+ <canvas id="canvas" hidden></canvas>
+</section>
+</div>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+<script src="./jsQR.js"></script><script src="./core.js"></script><script src="./map.js"></script><script src="./nav.js"></script>
+</body></html>
